@@ -77,3 +77,7 @@
 "Current: Automatic (DHCP) — values match %@-%@ (gateway %@, DNS %@)" = "Current: Automatic (DHCP) — values match %@-%@ (gateway %@, DNS %@)";
 "Current: Automatic (DHCP), gateway %@, DNS %@, service %@ (%@)" = "Current: Automatic (DHCP), gateway %@, DNS %@, service %@ (%@)";
 "Current: Automatic (DHCP), values match %@-%@, gateway %@, DNS %@, service %@ (%@)" = "Current: Automatic (DHCP), values match %@-%@, gateway %@, DNS %@, service %@ (%@)";
+
+/* Interface language (2.0.2) */
+"Interface language:" = "Interface language:";
+"Follow system" = "Follow system";

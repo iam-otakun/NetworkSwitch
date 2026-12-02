@@ -358,10 +358,18 @@ final class NetworkService {
     }
 
     /// do_dhcp: back to DHCP and clear manual DNS.
+    /// Restore Automatic (2.0.2): DHCP + automatic DNS, and the
+    /// service's proxies off — the same behaviour as the Windows
+    /// version. A leftover proxy pointing at a dead address is
+    /// the classic "network is fine, nothing loads" trap, and
+    /// resetting the address alone never touched it.
     func restoreDHCP(completion: @escaping (PrivilegedResult) -> Void) {
         let svc = detectService()
         let cmd = "/usr/sbin/networksetup -setdhcp \(shq(svc))"
             + " && /usr/sbin/networksetup -setdnsservers \(shq(svc)) Empty"
+            + " && /usr/sbin/networksetup -setwebproxystate \(shq(svc)) off"
+            + " && /usr/sbin/networksetup -setsecurewebproxystate \(shq(svc)) off"
+            + " && /usr/sbin/networksetup -setsocksfirewallproxystate \(shq(svc)) off"
         runPrivileged(cmd, completion: completion)
     }
 

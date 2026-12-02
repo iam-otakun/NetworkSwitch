@@ -77,3 +77,7 @@
 "Current: Automatic (DHCP) — values match %@-%@ (gateway %@, DNS %@)" = "当前：自动 (DHCP)——当前值与 %@-%@ 相同（网关 %@，DNS %@）";
 "Current: Automatic (DHCP), gateway %@, DNS %@, service %@ (%@)" = "当前：自动 (DHCP)，网关 %@，DNS %@，网卡 %@（%@）";
 "Current: Automatic (DHCP), values match %@-%@, gateway %@, DNS %@, service %@ (%@)" = "当前：自动 (DHCP)，当前值与 %@-%@ 相同，网关 %@，DNS %@，网卡 %@（%@）";
+
+/* 界面语言（2.0.2） */
+"Interface language:" = "界面语言：";
+"Follow system" = "跟随系统";

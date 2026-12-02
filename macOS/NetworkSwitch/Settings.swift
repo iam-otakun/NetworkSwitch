@@ -90,7 +90,18 @@ public class Settings {
         }
     }
 
+    /// The interface language (2.0.2): "" follows the system,
+    /// otherwise "zh-Hans" or "en". The Settings window applies it
+    /// through the standard AppleLanguages default and relaunches,
+    /// the same mechanism as the system's own per-app language
+    /// choice. Mirrors the Windows UILanguage.
+    var uiLanguage: String {
+        get { defaults.string(forKey: Settings.UI_LANGUAGE) ?? "" }
+        set { defaults.set(newValue, forKey: Settings.UI_LANGUAGE) }
+    }
+
     private static let SM_LOGIN_ENABLED_LEGACY = "SM_LOGIN_ENABLED"
+    private static let UI_LANGUAGE = "UILanguage"
 }
 
 /// Fallback launch-at-login via a per-user LaunchAgent, used when

@@ -89,9 +89,11 @@
 //    deleting live in Settings...; at least one profile must remain.
 //    In the menu each Profile is a greyed header with its two exits
 //    listed flat beneath it - no submenus.
-//  - "Restore Automatic (DHCP)" returns address and DNS to automatic.
-//  - UI language follows the system (zh -> Chinese, otherwise English);
-//    NETSWITCH_LANG overrides.
+//  - "Restore Automatic (DHCP)" returns address and DNS to automatic
+//    and turns the system proxy off (any address, not just this app's
+//    own); the Mac version behaves the same.
+//  - UI language is chosen in Settings (system default by default);
+//    NETSWITCH_LANG overrides for testing.
 //
 // Build (in-box C# compiler, no SDK needed):
 //   csc /target:winexe /out:NetworkSwitch.exe NetworkSwitch.cs
@@ -117,7 +119,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyDescription("Switch the active network connection between two gateways on the same LAN from the system tray. Windows counterpart of swiftbar-network-switch.")]
 [assembly: System.Reflection.AssemblyCompany("Otakun and Dash")]
 [assembly: System.Reflection.AssemblyProduct("Network Switch")]
-[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
 
 namespace NetworkSwitch
 {
@@ -134,6 +136,7 @@ namespace NetworkSwitch
         public static string PROFILES_LABEL, EDIT_BTN;
         public static string ABOUT, CLOSE, VERSION_FMT;
         public static string SETTINGS, AUTOSTART_TXT, AUTOUPDATE_TXT, CHECK_UPDATE;
+        public static string UI_LANG_LABEL, UI_LANG_SYSTEM;
         public static string PROXY, PROXY_IP, PROXY_PORT, BAD_PORT;
         public static string UPDATE_NONE, UPDATE_FOUND_Q, UPDATE_TITLE, UPDATE_FAIL_FMT, UPDATE_MENU_FMT, UPDATE_NOASSET;
         public static string SWITCH_FAIL, NO_IP_FMT, SWITCH_CANCELLED, SWITCH_ERR_FMT;
@@ -143,9 +146,28 @@ namespace NetworkSwitch
         public static string DETAILS_TITLE, COL_APP, COL_TYPE, COL_CONN, COL_PROTO, COL_LOCAL, COL_REMOTE, COL_STATE;
         public static string SYS_TYPE, THIRD_TYPE, TOTAL_FMT, ACTIVE_CONN;
 
-        static L()
+        static L() { ReloadLanguage(); }
+
+        // UI font follows the UI language (NASA-APOD 2.1.0 rule):
+        // Segoe UI for English, Microsoft YaHei UI for Chinese —
+        // YaHei's Latin glyphs are wide and crude in English text.
+        public static Font UIFont(float size) { return new Font(Zh ? "Microsoft YaHei UI" : "Segoe UI", size); }
+        public static Font UIFont(float size, FontStyle style) { return new Font(Zh ? "Microsoft YaHei UI" : "Segoe UI", size, style); }
+
+        // The interface language is the user's choice, not the
+        // operating system's (Fred, 2026-12-02; NASA-APOD 2.1.0 set
+        // the pattern for all three apps): a language pinned in
+        // Settings wins, then the NETSWITCH_LANG override, then the
+        // system UI culture. Program.Main loads Conf before anything
+        // touches L, and Settings re-runs this after a switch — the
+        // tray menu rebuilds on every opening, so it lands at once.
+        public static void ReloadLanguage()
         {
-            string lang = Environment.GetEnvironmentVariable("NETSWITCH_LANG");
+            string lang = Conf.UILanguage;
+            if (lang == "zh-Hans") lang = "zh";
+            else if (lang == "en") lang = "en";
+            else lang = null;
+            if (string.IsNullOrEmpty(lang)) lang = Environment.GetEnvironmentVariable("NETSWITCH_LANG");
             if (string.IsNullOrEmpty(lang)) lang = CultureInfo.CurrentUICulture.Name;
             Zh = lang != null && lang.StartsWith("zh");
             if (Zh)
@@ -168,8 +190,9 @@ namespace NetworkSwitch
                 PROFILES_LABEL = "Profiles："; EDIT_BTN = "编辑…";
                 ABOUT = "关于"; CLOSE = "关闭"; VERSION_FMT = "版本 {0}";
                 SETTINGS = "设置"; AUTOSTART_TXT = "开机自动启动";
-                AUTOUPDATE_TXT = "自动检查更新（仅提醒，不自动安装）";
+                AUTOUPDATE_TXT = "自动检查更新（确认后自动安装）";
                 CHECK_UPDATE = "检查更新…";
+                UI_LANG_LABEL = "界面语言"; UI_LANG_SYSTEM = "跟随系统";
                 PROXY = "Proxy"; PROXY_IP = "代理 IP"; PROXY_PORT = "代理端口";
                 BAD_PORT = "端口不对，应为 1–65535 之间的数字。";
                 UPDATE_NONE = "已是最新版本（{0}）";
@@ -219,8 +242,9 @@ namespace NetworkSwitch
                 PROFILES_LABEL = "Profiles:"; EDIT_BTN = "Edit...";
                 ABOUT = "About"; CLOSE = "Close"; VERSION_FMT = "Version {0}";
                 SETTINGS = "Settings"; AUTOSTART_TXT = "Start at logon";
-                AUTOUPDATE_TXT = "Check for updates automatically (notify only)";
+                AUTOUPDATE_TXT = "Auto-check for updates (asks, then installs)";
                 CHECK_UPDATE = "Check for Updates...";
+                UI_LANG_LABEL = "UI language"; UI_LANG_SYSTEM = "Follow system";
                 PROXY = "Proxy"; PROXY_IP = "Proxy IP"; PROXY_PORT = "Proxy Port";
                 BAD_PORT = "The port must be a number between 1 and 65535.";
                 UPDATE_NONE = "You are up to date ({0})";
@@ -274,6 +298,10 @@ namespace NetworkSwitch
         public static bool TrafficOnTop = true;
         public static bool TrafficHideEdge = false;
         public static bool TrafficHideFs = true;
+        // UI language pinned in Settings: "" follows the system,
+        // "zh-Hans" / "en" pin the interface language (2.0.2 — the
+        // three-app rule NASA-APOD 2.1.0 set).
+        public static string UILanguage = "";
 
         public static void Load()
         {
@@ -282,6 +310,7 @@ namespace NetworkSwitch
             AutoStart = false; AutoUpdate = true; LastCheck = "";
             ProxyIp = "172.20.10.1"; ProxyPort = "7890";
             TrafficWin = true; TrafficOnTop = true; TrafficHideEdge = false; TrafficHideFs = true;
+            UILanguage = "";
             if (!File.Exists(Path)) return;
             var map = new Dictionary<string, Profile>();
             var order = new List<string>();
@@ -306,6 +335,7 @@ namespace NetworkSwitch
                         else if (ap[1] == "TRAFFIC_ONTOP") TrafficOnTop = ap[2] == "1";
                         else if (ap[1] == "TRAFFIC_HIDEEDGE") TrafficHideEdge = ap[2] == "1";
                         else if (ap[1] == "TRAFFIC_HIDEFS") TrafficHideFs = ap[2] == "1";
+                        else if (ap[1] == "UILANGUAGE") UILanguage = ap[2];
                     }
                 }
                 else if (line.StartsWith("PROFILE|"))
@@ -343,6 +373,7 @@ namespace NetworkSwitch
             lines.Add("APP|TRAFFIC_ONTOP|" + (TrafficOnTop ? "1" : "0"));
             lines.Add("APP|TRAFFIC_HIDEEDGE|" + (TrafficHideEdge ? "1" : "0"));
             lines.Add("APP|TRAFFIC_HIDEFS|" + (TrafficHideFs ? "1" : "0"));
+            if (UILanguage.Length > 0) lines.Add("APP|UILANGUAGE|" + UILanguage);
             if (LastCheck.Length > 0) lines.Add("APP|LASTCHECK|" + LastCheck);
             foreach (Profile p in Profiles)
             {
@@ -510,6 +541,7 @@ namespace NetworkSwitch
                 cmds.Add("interface ip set address name=\"" + ifName + "\" source=static address=" + args[3] + " mask=" + args[4] + " gateway=" + args[5]);
                 cmds.Add("interface ip set dnsservers name=\"" + ifName + "\" source=static address=" + args[6] + " validate=no");
             }
+            bool dhcpMode = args[2] == "dhcp";
             var log = new List<string>();
             int fail = 0;
             foreach (string c in cmds)
@@ -522,12 +554,36 @@ namespace NetworkSwitch
                 var p = Process.Start(psi);
                 string outText = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
                 p.WaitForExit();
-                log.Add("netsh " + c);
+                log.Add("netsh " + c + " [exit " + p.ExitCode + "]");
                 log.Add(outText.Trim());
-                if (p.ExitCode != 0) fail = 2;
+                // netsh answers "DHCP is already enabled on this
+                // interface." with a non-zero exit when the address
+                // already IS DHCP — that is the requested end state,
+                // not a failure. Before 2.0.2 this raised a false
+                // "Switch Failed" alert.
+                if (p.ExitCode != 0 && !(dhcpMode && AlreadyApplied(outText))) fail = 2;
+            }
+            if (dhcpMode)
+            {
+                // Restore Automatic also frees the system proxy —
+                // whatever address it points at, not only this app's
+                // own (2.0.2; the Mac version behaves the same). A
+                // leftover proxy aimed at a dead address is the
+                // classic "network fine, nothing loads" trap, and
+                // resetting the address alone never touched it.
+                ProxyCtl.Set(false);
+                log.Add("system proxy: off");
             }
             try { File.WriteAllLines(LogPath, log.ToArray()); } catch { }
             return fail;
+        }
+
+        static bool AlreadyApplied(string outText)
+        {
+            string t = outText ?? "";
+            return t.IndexOf("already", StringComparison.OrdinalIgnoreCase) >= 0
+                || t.IndexOf("已启用", StringComparison.Ordinal) >= 0
+                || t.IndexOf("已在此", StringComparison.Ordinal) >= 0;
         }
 
         // Called from the (unelevated) tray app. Shows the same alerts as the Mac version.
@@ -1068,11 +1124,14 @@ namespace NetworkSwitch
         public ProfileForm(Profile existing)
         {
             Text = L.DLG_TITLE;
+            // Every titled window carries the program icon, in all
+            // three apps alike (Fred, 2026-12-02: consistency).
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(360, 268);
-            Font = new Font("Microsoft YaHei UI", 9f);
+            Font = L.UIFont(9f);
 
             var lblPrompt = new Label();
             lblPrompt.Text = L.NAME_PROMPT;
@@ -1160,18 +1219,22 @@ namespace NetworkSwitch
     class SettingsForm : Form
     {
         CheckBox cbAutoStart, cbAutoUpdate, cbTraffic;
+        ComboBox cbLang;
         TextBox tbProxyIp, tbProxyPort;
         ListBox lbProfiles;
+        Label lblProxyIp, lblProxyPort, lblLang, lblProfiles;
+        Button btnEditP, btnDelP, btnCheck, btnOk, btnCancel;
         public bool CheckRequested = false;
 
         public SettingsForm()
         {
             Text = L.SETTINGS;
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(360, 378);
-            Font = new Font("Microsoft YaHei UI", 9f);
+            ClientSize = new Size(360, 408);
+            Font = L.UIFont(9f);
 
             cbAutoStart = new CheckBox();
             cbAutoStart.Text = L.AUTOSTART_TXT;
@@ -1194,54 +1257,71 @@ namespace NetworkSwitch
             cbTraffic.Checked = Conf.TrafficWin;
             Controls.Add(cbTraffic);
 
-            tbProxyIp = AddRow(L.PROXY_IP, 104, Conf.ProxyIp);
-            tbProxyPort = AddRow(L.PROXY_PORT, 134, Conf.ProxyPort);
+            tbProxyIp = AddRow(L.PROXY_IP, 104, Conf.ProxyIp, out lblProxyIp);
+            tbProxyPort = AddRow(L.PROXY_PORT, 134, Conf.ProxyPort, out lblProxyPort);
 
-            var lblProfiles = new Label();
+            lblLang = new Label();
+            lblLang.Text = L.UI_LANG_LABEL;
+            lblLang.Location = new Point(16, 167);
+            lblLang.Size = new Size(100, 18);
+            Controls.Add(lblLang);
+
+            cbLang = new ComboBox();
+            cbLang.DropDownStyle = ComboBoxStyle.DropDownList;
+            cbLang.Location = new Point(120, 164);
+            cbLang.Size = new Size(224, 24);
+            cbLang.Items.Add(L.UI_LANG_SYSTEM);
+            cbLang.Items.Add("简体中文");
+            cbLang.Items.Add("English");
+            cbLang.SelectedIndex = Conf.UILanguage == "zh-Hans" ? 1 : Conf.UILanguage == "en" ? 2 : 0;
+            Controls.Add(cbLang);
+            cbLang.SelectedIndexChanged += delegate { ApplyLanguage(); };
+
+            lblProfiles = new Label();
             lblProfiles.Text = L.PROFILES_LABEL;
-            lblProfiles.Location = new Point(16, 170);
+            lblProfiles.Location = new Point(16, 200);
             lblProfiles.Size = new Size(200, 18);
             Controls.Add(lblProfiles);
 
             lbProfiles = new ListBox();
-            lbProfiles.Location = new Point(16, 192);
+            lbProfiles.Location = new Point(16, 222);
             lbProfiles.Size = new Size(216, 82);
             lbProfiles.DoubleClick += delegate { EditSelectedProfile(); };
             Controls.Add(lbProfiles);
 
-            var btnEditP = new Button();
+            btnEditP = new Button();
             btnEditP.Text = L.EDIT_BTN;
-            btnEditP.Location = new Point(240, 192);
+            btnEditP.Location = new Point(240, 222);
             btnEditP.Size = new Size(104, 28);
             btnEditP.Click += delegate { EditSelectedProfile(); };
             Controls.Add(btnEditP);
 
-            var btnDelP = new Button();
+            btnDelP = new Button();
             btnDelP.Text = L.DELETE_BTN;
-            btnDelP.Location = new Point(240, 226);
+            btnDelP.Location = new Point(240, 256);
             btnDelP.Size = new Size(104, 28);
             btnDelP.Click += delegate { DeleteSelectedProfile(); };
             Controls.Add(btnDelP);
 
             FillProfiles();
 
-            var btnCheck = new Button();
+            btnCheck = new Button();
             btnCheck.Text = L.CHECK_UPDATE;
-            btnCheck.Location = new Point(16, 290);
+            btnCheck.Location = new Point(16, 320);
             btnCheck.Size = new Size(140, 28);
             btnCheck.Click += delegate { if (!SaveSettings()) return; CheckRequested = true; DialogResult = DialogResult.OK; Close(); };
             Controls.Add(btnCheck);
 
-            var btnOk = new Button();
+            btnOk = new Button();
             btnOk.Text = L.SAVE;
-            btnOk.Location = new Point(176, 334);
+            btnOk.Location = new Point(176, 364);
             btnOk.Size = new Size(80, 28);
             btnOk.Click += delegate { if (!SaveSettings()) return; DialogResult = DialogResult.OK; Close(); };
             Controls.Add(btnOk);
 
-            var btnCancel = new Button();
+            btnCancel = new Button();
             btnCancel.Text = L.CANCEL;
-            btnCancel.Location = new Point(264, 334);
+            btnCancel.Location = new Point(264, 364);
             btnCancel.Size = new Size(80, 28);
             btnCancel.DialogResult = DialogResult.Cancel;
             Controls.Add(btnCancel);
@@ -1250,13 +1330,14 @@ namespace NetworkSwitch
             CancelButton = btnCancel;
         }
 
-        TextBox AddRow(string label, int y, string value)
+        TextBox AddRow(string label, int y, string value, out Label lblOut)
         {
             var lbl = new Label();
             lbl.Text = label;
             lbl.Location = new Point(16, y + 3);
             lbl.Size = new Size(100, 18);
             Controls.Add(lbl);
+            lblOut = lbl;
             var tb = new TextBox();
             tb.Text = value;
             tb.Location = new Point(120, y);
@@ -1316,6 +1397,41 @@ namespace NetworkSwitch
             FillProfiles();
         }
 
+        // The interface language applies the moment it is picked —
+        // the same behaviour as BingWallpaper's Settings: the choice
+        // is saved at once, the string table reloads, this form
+        // retexts itself in place, and the tray menu (rebuilt on
+        // every opening) follows. It does not wait for Save.
+        void ApplyLanguage()
+        {
+            string[] langCodes = new string[] { "", "zh-Hans", "en" };
+            string newLang = langCodes[Math.Max(0, cbLang.SelectedIndex)];
+            if (Conf.UILanguage == newLang) return;
+            Conf.UILanguage = newLang;
+            Conf.Save();
+            L.ReloadLanguage();
+            RetextForm();
+        }
+
+        void RetextForm()
+        {
+            Text = L.SETTINGS;
+            Font = L.UIFont(9f);
+            cbAutoStart.Text = L.AUTOSTART_TXT;
+            cbAutoUpdate.Text = L.AUTOUPDATE_TXT;
+            cbTraffic.Text = L.TRAFFIC_TXT;
+            lblProxyIp.Text = L.PROXY_IP;
+            lblProxyPort.Text = L.PROXY_PORT;
+            lblLang.Text = L.UI_LANG_LABEL;
+            cbLang.Items[0] = L.UI_LANG_SYSTEM;
+            lblProfiles.Text = L.PROFILES_LABEL;
+            btnEditP.Text = L.EDIT_BTN;
+            btnDelP.Text = L.DELETE_BTN;
+            btnCheck.Text = L.CHECK_UPDATE;
+            btnOk.Text = L.SAVE;
+            btnCancel.Text = L.CANCEL;
+        }
+
         // Returns false (and keeps the dialog open) on invalid input.
         bool SaveSettings()
         {
@@ -1340,7 +1456,14 @@ namespace NetworkSwitch
             Conf.TrafficWin = cbTraffic.Checked;
             Conf.ProxyIp = ip;
             Conf.ProxyPort = port;
+            string[] langCodes = new string[] { "", "zh-Hans", "en" };
+            string newLang = langCodes[Math.Max(0, cbLang.SelectedIndex)];
+            bool langChanged = Conf.UILanguage != newLang;
+            Conf.UILanguage = newLang;
             Conf.Save();
+            // The tray menu rebuilds on every opening, so reloading
+            // the string table is all a language switch needs.
+            if (langChanged) L.ReloadLanguage();
             Startup.Apply(Conf.AutoStart);
             if (wasOn) ProxyCtl.Set(true);
             return true;
@@ -1353,15 +1476,16 @@ namespace NetworkSwitch
         public AboutForm()
         {
             Text = L.ABOUT;
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(340, 196);
-            Font = new Font("Microsoft YaHei UI", 9f);
+            Font = L.UIFont(9f);
 
             var title = new Label();
             title.Text = L.Zh ? "网络切换 / Network Switch" : "Network Switch";
-            title.Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold);
+            title.Font = L.UIFont(12f, FontStyle.Bold);
             title.Location = new Point(16, 14);
             title.Size = new Size(308, 24);
             Controls.Add(title);
@@ -1457,7 +1581,7 @@ namespace NetworkSwitch
             Location = new Point(-2000, -2000);
             BackColor = Color.FromArgb(24, 24, 24);
             Opacity = 0.88;
-            Font = new Font("Microsoft YaHei UI", 9f);
+            Font = L.UIFont(9f);
 
             upArrow = MkLabel("↑", 8, 4, Color.FromArgb(255, 140, 0));
             upVal = MkLabel("0 B/s", 26, 4, Color.White);
@@ -1699,13 +1823,13 @@ namespace NetworkSwitch
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            Font = new Font("Microsoft YaHei UI", 9f);
+            Font = L.UIFont(9f);
             Text = L.ACTIVE_CONN;
 
             totals = new Label();
             totals.Location = new Point(10, 8);
             totals.Size = new Size(280, 20);
-            totals.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
+            totals.Font = L.UIFont(10f, FontStyle.Bold);
             Controls.Add(totals);
 
             imgs = new ImageList();
@@ -1785,14 +1909,15 @@ namespace NetworkSwitch
         public TrafficDetailsForm()
         {
             Text = L.DETAILS_TITLE;
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(720, 470);
-            Font = new Font("Microsoft YaHei UI", 9f);
+            Font = L.UIFont(9f);
 
             totals = new Label();
             totals.Location = new Point(12, 10);
             totals.Size = new Size(696, 20);
-            totals.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
+            totals.Font = L.UIFont(10f, FontStyle.Bold);
             Controls.Add(totals);
 
             imgs = new ImageList();
@@ -2340,6 +2465,14 @@ namespace NetworkSwitch
             if (args.Length >= 3 && args[0] == "--apply")
                 return Apply.Run(args);
 
+            if (args.Length >= 1 && args[0] == "--selftest")
+                return RunSelfTest();
+
+            // Load the config before anything touches the string
+            // table: a UI language pinned in Settings must already
+            // be known when L first resolves (2.0.2).
+            Conf.Load();
+
             bool created;
             var mutex = new Mutex(true, "NetworkSwitchTrayApp", out created);
             if (!created) return 0; // already running
@@ -2348,6 +2481,23 @@ namespace NetworkSwitch
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new TrayApp());
             GC.KeepAlive(mutex);
+            return 0;
+        }
+
+        // Headless verification (the family's --selftest habit;
+        // NetworkSwitch was the odd one out): resolve the UI
+        // language from the real config file and report it — the
+        // language matrix is testable without opening the GUI.
+        static int RunSelfTest()
+        {
+            Conf.Load();
+            var lines = new List<string>();
+            lines.Add("UICulture=" + CultureInfo.CurrentUICulture.Name);
+            lines.Add("ConfUILanguage=" + Conf.UILanguage);
+            lines.Add("Lang=" + (L.Zh ? "zh" : "en"));
+            lines.Add("Sample=" + L.SETTINGS + " | " + L.ADD + " | " + L.QUIT);
+            try { File.WriteAllLines(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "selftest.txt"), lines.ToArray()); }
+            catch { }
             return 0;
         }
     }

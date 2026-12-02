@@ -24,6 +24,8 @@ class SettingsWindowController: NSWindowController {
     private let openLoginItemsButton = NSButton(title: "", target: nil, action: nil)
     private let speedCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let nameCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let uiLanguagePopup = NSPopUpButton()
+    private static let uiLanguageCodes = ["", "zh-Hans", "en"]
 
     /// Called when the "Show speed in menu bar" checkbox changes,
     /// so the menu controller can re-render the status item title.
@@ -35,7 +37,7 @@ class SettingsWindowController: NSWindowController {
 
     convenience init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 230),
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 264),
             styleMask: [.titled, .closable],
             backing: .buffered, defer: false)
         window.title = NSLocalizedString("NetworkSwitch Settings", comment: "Settings window title")
@@ -82,6 +84,21 @@ class SettingsWindowController: NSWindowController {
         nameCheckbox.action = #selector(toggleShowProfileName)
         stack.addArrangedSubview(nameCheckbox)
 
+        let langRow = NSStackView()
+        langRow.orientation = .horizontal
+        langRow.spacing = 8
+        let langLabel = NSTextField(labelWithString: NSLocalizedString("Interface language:", comment: "Settings label"))
+        uiLanguagePopup.addItems(withTitles: [
+            NSLocalizedString("Follow system", comment: "Interface language option"),
+            "简体中文",
+            "English"
+        ])
+        uiLanguagePopup.target = self
+        uiLanguagePopup.action = #selector(uiLanguageChanged)
+        langRow.addArrangedSubview(langLabel)
+        langRow.addArrangedSubview(uiLanguagePopup)
+        stack.addArrangedSubview(langRow)
+
         let hint = NSTextField(wrappingLabelWithString: NSLocalizedString("Profiles are stored in ~/.network-switch.conf, shared with the SwiftBar plugin and the Windows app. Add, edit and delete them from the menu.", comment: "Settings hint"))
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
@@ -115,6 +132,27 @@ class SettingsWindowController: NSWindowController {
         speedCheckbox.state = showSpeed ? .on : .off
         let showName = UserDefaults.standard.object(forKey: MenuController.showNameDefaultsKey) as? Bool ?? true
         nameCheckbox.state = showName ? .on : .off
+        uiLanguagePopup.selectItem(at: Self.uiLanguageCodes.firstIndex(of: settings.uiLanguage) ?? 0)
+    }
+
+    /// The interface language takes effect through the standard
+    /// AppleLanguages default — the same mechanism as the system's
+    /// own per-app language choice — which is read at launch, so
+    /// the app relaunches itself.
+    @objc private func uiLanguageChanged() {
+        let code = Self.uiLanguageCodes[max(0, min(uiLanguagePopup.indexOfSelectedItem, Self.uiLanguageCodes.count - 1))]
+        guard code != settings.uiLanguage else { return }
+        settings.uiLanguage = code
+        if code.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        } else {
+            UserDefaults.standard.set([code], forKey: "AppleLanguages")
+        }
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; open \"\(Bundle.main.bundlePath)\""]
+        try? task.run()
+        NSApp.terminate(nil)
     }
 
     @objc private func toggleShowSpeed() {
