@@ -4,6 +4,16 @@ One-click switching between network profiles (gateway + DNS presets) and a syste
 
 从 macOS 菜单栏或 Windows 系统托盘一键切换网络配置（网关 + DNS 预设）与系统代理。两端共用同一份配置文件（`~/.network-switch.conf`），显示实测连接状态、实时网速与逐进程连接，并从本仓库的 Release 自行更新。
 
+## Screenshots / 截图
+
+![NetworkSwitch on macOS](docs/images/networkswitch-macos.png)
+
+![NetworkSwitch on Windows](docs/images/networkswitch-windows.png)
+
+The macOS menu-bar menu and Settings window, and the Windows tray menu — same profiles, same layout on both ends.
+
+macOS 菜单栏菜单与设置窗口、Windows 托盘菜单——两端同一套配置、同样的布局。
+
 ## Editions / 版本
 
 - `macOS/` — Swift menu-bar app (Xcode project, `build.sh` builds an ad-hoc signed Release app; releases ship a `.pkg` installer)
